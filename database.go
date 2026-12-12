@@ -294,9 +294,19 @@ func (c *Client) ConfigureIndex(ctx context.Context, params ConfigureIndexParams
 		return fmt.Errorf("%w: pod_size is required when pod_type is specified", ErrInvalidParams)
 	}
 
+	var body ConfigureIndexBodyParams
+	if params.Replicas.IsPresent() {
+		body.Replicas = lo.ToPtr(params.Replicas.MustGet())
+	}
+	if params.PodType.IsPresent() {
+		podType := string(params.PodType.MustGet()) + "." + string(params.PodSize.MustGet())
+		body.PodType = &podType
+	}
+
 	resp, err := c.reqClient.
 		R().
 		SetContentType("application/json").
+		SetBody(body).
 		SetContext(ctx).
 		Patch("/databases/" + params.IndexName)
 	if err != nil {

@@ -1,6 +1,6 @@
 name: Testing
 
-concurrency: ci-test
+concurrency: ci-test-${{ github.ref }}
 
 on:
   push:
@@ -12,86 +12,35 @@ on:
     paths-ignore:
       - "**/*.md"
 
+permissions:
+  contents: read
+
 jobs:
   scan:
     runs-on: ubuntu-latest
     steps:
-      # 代码签出
-      - uses: actions/checkout@v4
-
-      # 设定 Go 环境
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
-          go-version: "^1.21.0"
-          cache: true
-
-      # Get values for cache paths to be used in later steps
-      - name: Setup Go Cache PATH
-        id: go-cache-paths
+          go-version: "1.27.x"
+      - name: Vet
+        run: go vet ./...
+      - name: Check for vulnerabilities
         run: |
-          echo "go-build=$(go env GOCACHE)"  >> $GITHUB_OUTPUT
-          echo "go-mod=$(go env GOMODCACHE)" >> $GITHUB_OUTPUT
-
-      # Cache go build cache, used to speedup go test
-      - name: Go Build Cache
-        uses: actions/cache@v3
-        with:
-          path: ${{ steps.go-cache-paths.outputs.go-build }}
-          key: ${{ runner.os }}-go-build-${{ hashFiles('**/go.sum') }}
-
-      # Cache go mod cache, used to speedup builds
-      - name: Go Mod Cache
-        uses: actions/cache@v3
-        with:
-          path: ${{ steps.go-cache-paths.outputs.go-mod }}
-          key: ${{ runner.os }}-go-mod-${{ hashFiles('**/go.sum') }}
-
-      - name: Setup govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@latest
-
-      # 代码检查潜在错误
-      - name: Vet (Scan for potential mistakes)
-        run: |
-          go vet ./...
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
           govulncheck ./...
+
   unittest:
-    # 运行目标
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        go: ["1.26.x", "1.27.x"]
     steps:
-      # 代码签出
-      - uses: actions/checkout@v4
-
-      # 设定 Go 环境
-      - name: Setup Go
-        uses: actions/setup-go@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
         with:
-          go-version: "^1.21.0"
-          cache: true
-
-      # Get values for cache paths to be used in later steps
-      - name: Setup Go Cache PATH
-        id: go-cache-paths
+          go-version: ${{ matrix.go }}
+      - name: Offline unit tests
         run: |
-          echo "go-build=$(go env GOCACHE)"  >> $GITHUB_OUTPUT
-          echo "go-mod=$(go env GOMODCACHE)" >> $GITHUB_OUTPUT
-
-      # Cache go build cache, used to speedup go test
-      - name: Go Build Cache
-        uses: actions/cache@v3
-        with:
-          path: ${{ steps.go-cache-paths.outputs.go-build }}
-          key: ${{ runner.os }}-go-build-${{ hashFiles('**/go.sum') }}
-
-      # Cache go mod cache, used to speedup builds
-      - name: Go Mod Cache
-        uses: actions/cache@v3
-        with:
-          path: ${{ steps.go-cache-paths.outputs.go-mod }}
-          key: ${{ runner.os }}-go-mod-${{ hashFiles('**/go.sum') }}
-
-      # 单元测试
-      - name: Unit tests
-        run: |
-          export TEST_PINECONE_API_KEY=${{ secrets.TEST_PINECONE_API_KEY }}
-          go test ./... -timeout 300s -coverprofile=coverage.out -covermode=atomic -p=1
-          go tool cover -func coverage.out
+          go test -race -count=2 -coverprofile=coverage.out -covermode=atomic ./...
+          go tool cover -func=coverage.out
