@@ -166,6 +166,25 @@ To Upsert Vectors we do such as:
 
 For a complete reference of the functions and types, please refer to the [godoc documentation](https://pkg.go.dev/github.com/nekomeowww/go-pinecone).
 
+## Testing
+
+The default suite uses local HTTP servers and needs no Pinecone credentials, even if you have a key in your environment.
+
+```sh
+go test ./...
+go test -race -count=2 ./...
+```
+
+### Live integration test
+
+Use a **disposable sandbox** that supports the legacy `us-central1-gcp` controller and `/databases` API. The test creates a uniquely named index, requests two replicas and deletes the index during cleanup. These operations may incur charges. If you interrupt the test, check the logged index name for any resources left behind.
+
+Set `PINECONE_API_KEY` in your environment and run the following command. The legacy `TEST_PINECONE_API_KEY` takes precedence if both are set. Without either key, the test skips.
+
+```sh
+go test -tags=integration -run '^TestIntegration' -count=1 -v ./...
+```
+
 ## Contributing
 
 We welcome contributions from the Golang community! If you'd like to contribute, please follow these steps:

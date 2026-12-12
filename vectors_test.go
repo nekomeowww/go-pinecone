@@ -1,9 +1,30 @@
 package pinecone
 
 import (
-	"github.com/stretchr/testify/require"
+	"context"
+	"net/http"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
+
+func TestFetchVectors(t *testing.T) {
+	c, err := NewIndexClient(WithAPIKey("test-key"), WithIndexName("books"),
+		WithProjectName("catalog"), WithEnvironment("test-region"))
+	require.NoError(t, err)
+	require.Equal(t, "https://books-catalog.svc.test-region.pinecone.io", c.reqClient.BaseURL)
+	c.reqClient.SetBaseURL(testEndpoint(t, "GET",
+		"/vectors/fetch?ids=a%2Bb&ids=c%26d&namespace=top+picks", "", http.StatusOK,
+		`{"namespace":"top picks","vectors":{"a+b":{"id":"a+b","values":[1,0.5]}}}`))
+
+	result, err := c.FetchVectors(context.Background(), FetchVectorsParams{
+		IDs: []string{"a+b", "c&d"}, Namespace: "top picks",
+	})
+	require.NoError(t, err)
+	require.Equal(t, "top picks", result.Namespace)
+	require.Contains(t, result.Vectors, "a+b")
+	require.Equal(t, []float32{1, 0.5}, result.Vectors["a+b"].Values)
+}
 
 func TestValidators(t *testing.T) {
 
